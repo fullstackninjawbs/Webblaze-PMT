@@ -10,7 +10,45 @@ const truncateText = (text: string, max: number = 48) => {
   return text.length > max ? text.substring(0, max) + '...' : text;
 };
 
+/** Running timers first, then in-progress tasks, then everything else. */
+export const getTaskPriority = (task: any) =>
+  task?.runningTimer ? 0 : task?.status === 'in_progress' ? 1 : 2;
+
+export const TaskSummaryLine = ({ task }: { task: any }) => (
+  <>
+    <Badge color={taskStatusDisplay(task.status).color} variant="light" size="sm" style={{ flexShrink: 0 }}>
+      {taskStatusDisplay(task.status).label}
+    </Badge>
+    <Text size="sm" c="dimmed">—</Text>
+    <Link to={task.milestone?.project?._id ? `/projects/${task.milestone.project._id}` : '#'} style={{ textDecoration: 'none' }}>
+      <Text size="sm" fw={700} style={{ color: '#0f172a' }} title={task.milestone?.project?.name}>
+        {truncateText(task.milestone?.project?.name || 'Unknown Project')}
+      </Text>
+    </Link>
+    <Text size="sm" c="dimmed">—</Text>
+    <Link to={`/tasks/${task._id}`} style={{ textDecoration: 'none' }}>
+      <Text fw={600} size="sm" style={{ color: '#2563eb' }} title={task.title}>
+        {truncateText(task.title)}
+      </Text>
+    </Link>
+    <Text size="sm" c="dimmed">—</Text>
+    {task.runningTimer && (
+      <LiveTimer startTime={task.runningTimer.startTime} userName={task.runningTimer.user?.name} size="xs" />
+    )}
+    <Group gap={4} wrap="nowrap">
+      <Text size="sm" fw={600} style={{ color: task.spentHours > task.estimatedHours ? '#dc2626' : '#0f172a' }}>
+        {formatHours(task.spentHours)}
+      </Text>
+      <Text size="xs" c="dimmed" fw={500}>
+        / {formatHours(task.estimatedHours)}
+      </Text>
+    </Group>
+  </>
+);
+
 export const TaskTable = ({ tasks }: any) => {
+  const orderedTasks = [...(tasks || [])].sort((a: any, b: any) => getTaskPriority(a) - getTaskPriority(b));
+
   return (
     <Card
       shadow="xs"
@@ -33,9 +71,9 @@ export const TaskTable = ({ tasks }: any) => {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {tasks.length > 0 ? (
+            {orderedTasks.length > 0 ? (
               Object.values(
-                tasks.reduce((acc: any, task: any) => {
+                orderedTasks.reduce((acc: any, task: any) => {
                   const assigneeId = task.assignedTo?._id || 'unassigned';
                   if (!acc[assigneeId]) {
                     acc[assigneeId] = { assignee: task.assignedTo, tasks: [] };
@@ -60,8 +98,11 @@ export const TaskTable = ({ tasks }: any) => {
                   return acc;
                 }, {});
 
-                // Sort dates (Unscheduled last)
+                // Sort dates: groups containing running/in-progress tasks first, then chronological (Unscheduled last)
+                const dateGroupPriority = (list: any[]) => Math.min(...list.map(getTaskPriority));
                 const sortedDates = Object.keys(tasksByDate).sort((a, b) => {
+                  const prioDiff = dateGroupPriority(tasksByDate[a]) - dateGroupPriority(tasksByDate[b]);
+                  if (prioDiff !== 0) return prioDiff;
                   if (a === 'Unscheduled') return 1;
                   if (b === 'Unscheduled') return -1;
                   return new Date(a).getTime() - new Date(b).getTime();
@@ -89,7 +130,9 @@ export const TaskTable = ({ tasks }: any) => {
                     <Table.Td style={{ padding: '16px' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                         {sortedDates.map((dateStr) => {
-                          const dateTasks = tasksByDate[dateStr];
+                          const dateTasks = [...tasksByDate[dateStr]].sort(
+                            (a: any, b: any) => getTaskPriority(a) - getTaskPriority(b)
+                          );
                           const totalHours = dateTasks.reduce((sum: number, t: any) => sum + (Number(t.estimatedHours) || 0), 0);
                           
                           return (
@@ -101,33 +144,7 @@ export const TaskTable = ({ tasks }: any) => {
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                 {dateTasks.map((task: any, index: number) => (
                                   <Group key={task._id} gap="sm" wrap="nowrap" align="center" style={{ borderBottom: index !== dateTasks.length - 1 ? '1px solid #e2e8f0' : 'none', paddingBottom: index !== dateTasks.length - 1 ? '8px' : '0' }}>
-                                    <Badge color={taskStatusDisplay(task.status).color} variant="light" size="sm" style={{ flexShrink: 0 }}>
-                                      {taskStatusDisplay(task.status).label}
-                                    </Badge>
-                                    <Text size="sm" c="dimmed">—</Text>
-                                    <Link to={task.milestone?.project?._id ? `/projects/${task.milestone.project._id}` : '#'} style={{ textDecoration: 'none' }}>
-                                      <Text size="sm" fw={700} style={{ color: '#0f172a' }} title={task.milestone?.project?.name}>
-                                        {truncateText(task.milestone?.project?.name || 'Unknown Project')}
-                                      </Text>
-                                    </Link>
-                                    <Text size="sm" c="dimmed">—</Text>
-                                    <Link to={`/tasks/${task._id}`} style={{ textDecoration: 'none' }}>
-                                      <Text fw={600} size="sm" style={{ color: '#2563eb' }} title={task.title}>
-                                        {truncateText(task.title)}
-                                      </Text>
-                                    </Link>
-                                    <Text size="sm" c="dimmed">—</Text>
-                                    {task.runningTimer && (
-                                      <LiveTimer startTime={task.runningTimer.startTime} userName={task.runningTimer.user?.name} size="xs" />
-                                    )}
-                                    <Group gap={4} wrap="nowrap">
-                                      <Text size="sm" fw={600} style={{ color: task.spentHours > task.estimatedHours ? '#dc2626' : '#0f172a' }}>
-                                        {formatHours(task.spentHours)}
-                                      </Text>
-                                      <Text size="xs" c="dimmed" fw={500}>
-                                        / {formatHours(task.estimatedHours)}
-                                      </Text>
-                                    </Group>
+                                    <TaskSummaryLine task={task} />
                                   </Group>
                                 ))}
                               </div>

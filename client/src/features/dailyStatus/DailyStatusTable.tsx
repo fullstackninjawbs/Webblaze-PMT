@@ -90,7 +90,9 @@ export const DailyStatusTable: React.FC<DailyStatusTableProps> = ({
                           {preview.map((e, i) => (
                             <Group key={i} gap={6} wrap="nowrap">
                               <ListChecks size={13} color={e.taskId ? '#2563eb' : '#94a3b8'} style={{ flexShrink: 0 }} />
-                              <Text size="sm" c="#334155" truncate style={{ maxWidth: 380 }}>{e.title}</Text>
+                              <Text size="sm" c="#334155" lineClamp={3} style={{ maxWidth: 420, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
+                                {e.title}
+                              </Text>
                             </Group>
                           ))}
                           {remaining > 0 && (

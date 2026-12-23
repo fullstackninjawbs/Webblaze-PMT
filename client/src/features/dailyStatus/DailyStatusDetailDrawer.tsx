@@ -16,6 +16,10 @@ import {
   formatSubmittedTime,
 } from './dailyStatusHelpers';
 
+/** For older entries without a task name: first line is the link, the rest sits below. */
+const firstLine = (text: string) => text.split(/\r?\n/)[0];
+const restLines = (text: string) => text.split(/\r?\n/).slice(1).join('\n');
+
 interface Props {
   log: DailyStatus | null;
   onClose: () => void;
@@ -134,10 +138,21 @@ const ReportBody: React.FC<{ log: DailyStatus; onClose: () => void; navigate: (t
                           style={{ textAlign: 'left' }}
                         >
                           <Group gap={4} wrap="nowrap">
-                            <span style={{ overflowWrap: 'anywhere', wordBreak: 'break-word', minWidth: 0 }}>{e.title}</span>
+                            <span style={{ overflowWrap: 'anywhere', wordBreak: 'break-word', minWidth: 0 }}>{e.taskTitle || firstLine(e.title)}</span>
                             <ArrowUpRight size={14} style={{ flexShrink: 0 }} />
                           </Group>
                         </Anchor>
+                        {/* What the person wrote, with their line breaks kept */}
+                        {(!e.taskTitle || e.title.trim() !== e.taskTitle.trim()) && (
+                          <Text
+                            size="sm"
+                            c="#334155"
+                            mt={6}
+                            style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                          >
+                            <LinkifiedText text={e.taskTitle ? e.title : restLines(e.title)} />
+                          </Text>
+                        )}
                         <Group gap={6} mt={6}>
                           {e.projectName && <Text size="xs" c="dimmed">{e.projectName}</Text>}
                           {status && (

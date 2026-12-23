@@ -7,6 +7,8 @@ export interface NormalizedEntry {
   projectName?: string;
   status?: string;
   hours: number;
+  /** The task's own name (from the task record), shown as the link text. */
+  taskTitle?: string;
   /** Total logged on the task: snapshot from submit time, else the task's current total. */
   totalHours?: number;
 }
@@ -22,6 +24,7 @@ export const getEntries = (log: DailyStatus): NormalizedEntry[] => {
     return log.entries.map((e: DailyStatusEntry) => ({
       taskId: idOf(e.task),
       title: e.title,
+      taskTitle: typeof e.task === 'object' ? e.task?.title : undefined,
       projectId: idOf(e.project),
       projectName: e.projectName || (typeof e.project === 'object' ? e.project?.name : undefined),
       status: e.taskStatus || (typeof e.task === 'object' ? e.task?.status : undefined),

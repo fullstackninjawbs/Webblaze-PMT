@@ -98,6 +98,12 @@ const applyStatusFilter = (query: any, status?: unknown) => {
   else if (list.length > 1) query.status = { $in: list };
 };
 
+const attachRunningTimers = (tasks: any[], byTask: Map<string, any>) =>
+  tasks.map((t: any) => {
+    const obj = typeof t.toObject === 'function' ? t.toObject() : t;
+    return { ...obj, runningTimer: byTask.get(String(obj._id)) || null };
+  });
+
 /**
  * Adds `runningTimer` ({ startTime, user }) to every task in a page that has a timer
  * running right now, so lists can show a live "Running" clock.
@@ -111,10 +117,7 @@ const withRunningTimers = async (result: PaginatedResult<ITask>): Promise<Pagina
   const byTask = new Map(running.map((l: any) => [String(l.task), { startTime: l.startTime, user: l.user }]));
   return {
     ...result,
-    data: result.data.map((t: any) => {
-      const obj = typeof t.toObject === 'function' ? t.toObject() : t;
-      return { ...obj, runningTimer: byTask.get(String(obj._id)) || null };
-    }),
+    data: attachRunningTimers(result.data, byTask),
   };
 };
 
@@ -225,10 +228,85 @@ export const getAllTasks = async (user?: RequestUser, params: PaginationParams =
   }
   if (params.userId && params.userId !== 'all') query.assignedTo = params.userId;
 
-  return withRunningTimers(await paginate(Task, query, params, [
+  const populateOptions = [
     { path: 'assignedTo', select: 'name email avatarUrl role department' },
     { path: 'milestone', populate: { path: 'project', select: 'name client type' } },
-  ]));
+  ];
+
+  const activeOnly = params.activeOnly === true || params.activeOnly === 'true';
+  const activeFirst = activeOnly || params.activeFirst === true || params.activeFirst === 'true';
+
+  if (!activeFirst) {
+    return withRunningTimers(await paginate(Task, query, params, populateOptions));
+  }
+
+  const runningLogs = await TimeLog.find({ endTime: { $exists: false } })
+    .select('task user startTime')
+    .sort('-startTime')
+    .populate('user', 'name avatarUrl');
+
+  const runningByTask = new Map<string, { startTime: Date; user: any }>();
+  const runningOrder = new Map<string, number>();
+  runningLogs.forEach((l: any, idx: number) => {
+    const taskId = String(l.task);
+    if (!runningByTask.has(taskId)) {
+      runningByTask.set(taskId, { startTime: l.startTime, user: l.user });
+      runningOrder.set(taskId, idx);
+    }
+  });
+
+  const finalQuery: any = activeOnly
+    ? {
+        $and: [
+          query,
+          { $or: [{ status: 'in_progress' }, { _id: { $in: runningLogs.map((l) => l.task) } }] },
+        ],
+      }
+    : query;
+
+  const candidates = await Task.find(finalQuery)
+    .select('_id status')
+    .sort(params.sort || '-createdAt')
+    .lean();
+
+  const runningBucket: any[] = [];
+  const inProgressBucket: any[] = [];
+  const restBucket: any[] = [];
+
+  for (const t of candidates) {
+    const idStr = String(t._id);
+    if (runningByTask.has(idStr)) {
+      runningBucket.push(t);
+    } else if (t.status === 'in_progress') {
+      inProgressBucket.push(t);
+    } else {
+      restBucket.push(t);
+    }
+  }
+
+  runningBucket.sort((a, b) => (runningOrder.get(String(a._id)) ?? 0) - (runningOrder.get(String(b._id)) ?? 0));
+
+  const ordered = [...runningBucket, ...inProgressBucket, ...restBucket];
+  const page = Math.max(1, Number(params.page) || 1);
+  const limit = Math.min(1000, Math.max(1, Number(params.limit) || 20));
+  const total = ordered.length;
+  const pageIds = ordered.slice((page - 1) * limit, page * limit).map((t) => t._id);
+
+  const docs = pageIds.length
+    ? await Task.find({ _id: { $in: pageIds } }).populate(populateOptions)
+    : [];
+  const docById = new Map(docs.map((d: any) => [String(d._id), d]));
+  const orderedDocs = pageIds.map((id) => docById.get(String(id))).filter(Boolean);
+
+  return {
+    data: attachRunningTimers(orderedDocs, runningByTask),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
 };
 
 export const getTaskById = async (id: string, user?: RequestUser): Promise<ITask> => {

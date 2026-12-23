@@ -1,5 +1,6 @@
 import React from 'react';
-import { Card, Text, Group, Table, Badge, Progress } from '@mantine/core';
+import { Link } from 'react-router-dom';
+import { Card, Text, Group, Table, Badge, Progress, Anchor } from '@mantine/core';
 import { UserAvatar } from '../../components/common/UserAvatar';
 import { useGetTeamTimeLogsQuery } from '../timelogs/timeLog.slice';
 import { PaginatedTable, usePagination } from '../../components/common/PaginatedTable';
@@ -101,8 +102,20 @@ export const TeamTimeTrackingPanel: React.FC = () => {
                 <Table.Td>
                   {activeTimer ? (
                     <div>
-                      <Text size="sm" fw={500} lineClamp={1}>{task?.title || 'Unknown Task'}</Text>
-                      <Text size="xs" c="dimmed" lineClamp={1}>{project?.name || 'Unknown Project'}</Text>
+                      {task?._id ? (
+                        <Anchor component={Link} to={`/tasks/${task._id}`} size="sm" fw={600} c="#2563eb" underline="hover" lineClamp={1}>
+                          {task.title || 'Unknown Task'}
+                        </Anchor>
+                      ) : (
+                        <Text size="sm" fw={500} lineClamp={1}>Unknown Task</Text>
+                      )}
+                      {project?._id ? (
+                        <Anchor component={Link} to={`/projects/${project._id}`} size="xs" c="dimmed" underline="hover" lineClamp={1}>
+                          {project.name || 'Unknown Project'}
+                        </Anchor>
+                      ) : (
+                        <Text size="xs" c="dimmed" lineClamp={1}>{project?.name || 'Unknown Project'}</Text>
+                      )}
                     </div>
                   ) : (
                     <Text size="sm" c="dimmed">-</Text>

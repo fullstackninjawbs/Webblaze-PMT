@@ -17,8 +17,8 @@ export const createTask = asyncHandler(async (req: Request, res: Response) => {
 
 export const getTasks = asyncHandler(async (req: Request, res: Response) => {
   const user = (req as any).user;
-  const { milestoneId, userId, page, limit, sort, status, search, department } = req.query;
-  const params: any = { page, limit, sort, status, search, department };
+  const { milestoneId, userId, page, limit, sort, status, search, department, activeFirst, activeOnly } = req.query;
+  const params: any = { page, limit, sort, status, search, department, activeFirst, activeOnly };
   let result: any;
 
   if (milestoneId) {

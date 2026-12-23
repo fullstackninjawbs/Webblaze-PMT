@@ -73,7 +73,7 @@ export const taskApi = baseApi.injectEndpoints({
       query: (id) => `/tasks/${id}`,
       providesTags: (_result, _error, id) => [{ type: 'Task', id }],
     }),
-    getAllTasks: builder.query<PaginatedResponse<Task[]>, { page?: number; limit?: number; search?: string; status?: string; department?: string; userId?: string; [key: string]: any } | void>({
+    getAllTasks: builder.query<PaginatedResponse<Task[]>, { page?: number; limit?: number; search?: string; status?: string; department?: string; userId?: string; activeFirst?: boolean; activeOnly?: boolean; [key: string]: any } | void>({
       query: (params) => {
         let url = `/tasks`;
         if (params) {

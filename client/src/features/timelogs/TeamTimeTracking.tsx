@@ -1,10 +1,36 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Container, Title, Text, Card, Table, Badge, Group, ActionIcon, TextInput, Tabs } from '@mantine/core';
+import { Link } from 'react-router-dom';
+import { Container, Title, Text, Card, Table, Badge, Group, ActionIcon, TextInput, Tabs, Anchor } from '@mantine/core';
 import { Search, X } from 'lucide-react';
 import { UserAvatar } from '../../components/common/UserAvatar';
 import { useGetTeamTimeLogsQuery, useGetLoggedHoursSummaryQuery } from './timeLog.slice';
 import { formatHours } from '../../utils/formatHours';
 import { PaginatedTable, usePagination } from '../../components/common/PaginatedTable';
+
+const ProjectTaskCell = ({ task }: { task: any }) => {
+  const milestone = task && typeof task.milestone === 'object' ? task.milestone : null;
+  const project = (milestone as any)?.project || (task as any)?.project;
+  const projectId = project && typeof project === 'object' ? project._id : undefined;
+
+  return (
+    <Table.Td>
+      {task?._id ? (
+        <Anchor component={Link} to={`/tasks/${task._id}`} size="sm" fw={600} c="#2563eb" underline="hover" display="block">
+          {task.title || 'Unknown Task'}
+        </Anchor>
+      ) : (
+        <Text size="sm" fw={500}>Unknown Task</Text>
+      )}
+      {projectId ? (
+        <Anchor component={Link} to={`/projects/${projectId}`} size="xs" c="dimmed" underline="hover" display="block">
+          {project.name || 'Unknown Project'}
+        </Anchor>
+      ) : (
+        <Text size="xs" c="dimmed">{project?.name || 'Unknown Project'}</Text>
+      )}
+    </Table.Td>
+  );
+};
 
 export const TeamTimeTracking = () => {
   const [activeTab, setActiveTab] = useState<string | null>('running');
@@ -215,7 +241,6 @@ export const TeamTimeTracking = () => {
                 {paginatedLogs.map((log) => {
                   const user = typeof log.user === 'object' ? log.user : null;
                   const task = typeof log.task === 'object' ? log.task : null;
-                  const project = (task?.milestone as any)?.project;
 
                   return (
                     <Table.Tr key={log._id}>
@@ -225,10 +250,7 @@ export const TeamTimeTracking = () => {
                           <Text size="sm" fw={500}>{user?.name || 'Unknown User'}</Text>
                         </Group>
                       </Table.Td>
-                      <Table.Td>
-                        <Text size="sm" fw={500}>{task?.title || 'Unknown Task'}</Text>
-                        <Text size="xs" color="dimmed">{project?.name || 'Unknown Project'}</Text>
-                      </Table.Td>
+                      <ProjectTaskCell task={task} />
                       <Table.Td>
                         <Text size="xs" fw={600} c="green">
                           {new Date(log.startTime).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
@@ -279,7 +301,6 @@ export const TeamTimeTracking = () => {
                 {paginatedLogs.map((log) => {
                   const user = typeof log.user === 'object' ? log.user : null;
                   const task = typeof log.task === 'object' ? log.task : null;
-                  const project = (task?.milestone as any)?.project;
 
                   return (
                     <Table.Tr key={log._id}>
@@ -289,10 +310,7 @@ export const TeamTimeTracking = () => {
                           <Text size="sm" fw={500}>{user?.name || 'Unknown User'}</Text>
                         </Group>
                       </Table.Td>
-                      <Table.Td>
-                        <Text size="sm" fw={500}>{task?.title || 'Unknown Task'}</Text>
-                        <Text size="xs" color="dimmed">{project?.name || 'Unknown Project'}</Text>
-                      </Table.Td>
+                      <ProjectTaskCell task={task} />
                       <Table.Td>
                         <Text size="xs" fw={600} c="green">
                           {new Date(log.startTime).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
