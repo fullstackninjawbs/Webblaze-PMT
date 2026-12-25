@@ -17,8 +17,8 @@ export const createTask = asyncHandler(async (req: Request, res: Response) => {
 
 export const getTasks = asyncHandler(async (req: Request, res: Response) => {
   const user = (req as any).user;
-  const { milestoneId, userId, page, limit, sort, status, search, department, activeFirst, activeOnly } = req.query;
-  const params: any = { page, limit, sort, status, search, department, activeFirst, activeOnly };
+  const { milestoneId, userId, page, limit, sort, status, search, department, activeFirst } = req.query;
+  const params: any = { page, limit, sort, status, search, department, activeFirst };
   let result: any;
 
   if (milestoneId) {
@@ -37,7 +37,7 @@ export const getTasks = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getTaskById = asyncHandler(async (req: Request, res: Response) => {
-  const task = await taskService.getTaskById(req.params.id, (req as any).user);
+  const task = await taskService.getTaskDetails(req.params.id, (req as any).user);
   res.status(200).json({
     success: true,
     data: task,

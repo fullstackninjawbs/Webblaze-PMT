@@ -16,7 +16,7 @@ import { useGetProjectsQuery } from '../projects/project.slice';
 import { useGetTasksByUserQuery } from './task.slice';
 import { useGetActiveTimerQuery, useStartTimerMutation, useStopTimerMutation } from '../timelogs/timeLog.slice';
 import { TODO_STATUSES } from './task.slice';
-import { taskStatusDisplay } from './taskStatus';
+import { taskStatusDisplay, compareTasksByActiveAndDate } from './taskStatus';
 
 export const MyTasks = () => {
   const navigate = useNavigate();
@@ -67,20 +67,22 @@ export const MyTasks = () => {
     resetPage();
   };
 
-  // Filtered tasks based on search & project dropdown
+  // Filtered tasks based on search & project dropdown, with active/in-review tasks on top by date
   const filteredTasks = useMemo(() => {
-    return tasks.filter((t: any) => {
-      const matchesSearch = searchQuery.trim() === '' || 
-        t.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        t.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (t.milestone?.project?.name || t.project?.name || '').toLowerCase().includes(searchQuery.toLowerCase());
-      
-      const projId = (t.milestone?.project?._id || t.project?._id || t.project);
-      const matchesProject = !projectFilter || projId === projectFilter;
+    return tasks
+      .filter((t: any) => {
+        const matchesSearch = searchQuery.trim() === '' || 
+          t.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          t.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (t.milestone?.project?.name || t.project?.name || '').toLowerCase().includes(searchQuery.toLowerCase());
+        
+        const projId = (t.milestone?.project?._id || t.project?._id || t.project);
+        const matchesProject = !projectFilter || projId === projectFilter;
 
-      return matchesSearch && matchesProject;
-    });
-  }, [tasks, searchQuery, projectFilter]);
+        return matchesSearch && matchesProject;
+      })
+      .sort((a: any, b: any) => compareTasksByActiveAndDate(a, b, activeTimerTaskId));
+  }, [tasks, searchQuery, projectFilter, activeTimerTaskId]);
 
   const groupedTasks = useMemo(() => {
     return {
@@ -206,7 +208,7 @@ export const MyTasks = () => {
               <Button size="xs" color="red" leftSection={<Square size={12} />} onClick={(e) => { e.stopPropagation(); handleStopTimer(); }}>
                 Stop
               </Button>
-            ) : !isCompleted ? (
+            ) : !isCompleted && task.status !== 'in_review' ? (
               <Button size="xs" variant="light" leftSection={<Play size={12} />} onClick={(e) => { e.stopPropagation(); handleStartTimer(task._id); }}>
                 Start
               </Button>
@@ -404,7 +406,7 @@ export const MyTasks = () => {
                             <Button size="xs" color="red" leftSection={<Square size={12} />} onClick={handleStopTimer}>
                               Stop
                             </Button>
-                          ) : !isCompleted ? (
+                          ) : !isCompleted && t.status !== 'in_review' ? (
                             <Button size="xs" variant="light" leftSection={<Play size={12} />} onClick={() => handleStartTimer(t._id)}>
                               Start
                             </Button>

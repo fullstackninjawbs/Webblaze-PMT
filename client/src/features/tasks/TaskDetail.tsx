@@ -5,6 +5,7 @@ import { ArrowLeft, Play, Square, Clock, CheckCircle, UploadCloud, Paperclip, Pl
 import { useGetTaskByIdQuery, useUpdateTaskMutation, useReviewTaskMutation } from './task.slice';
 import { taskStatusDisplay } from './taskStatus';
 import { UserAvatar } from '../../components/common/UserAvatar';
+import { LiveTimer } from '../../components/common/LiveTimer';
 import { useGetTimeLogsByTaskQuery, useStartTimerMutation, useStopTimerMutation, useGetActiveTimerQuery, useCreateManualTimeLogMutation } from '../timelogs/timeLog.slice';
 import { useUploadFileMutation } from '../uploads/upload.slice';
 import { useSelector } from 'react-redux';
@@ -17,8 +18,8 @@ export const TaskDetail = () => {
   const navigate = useNavigate();
   const { user } = useSelector((state: RootState) => state.auth);
 
-  const { data: taskData, isLoading: isTaskLoading } = useGetTaskByIdQuery(id as string);
-  const { data: timeLogsData, isLoading: isLogsLoading } = useGetTimeLogsByTaskQuery(id as string);
+  const { data: taskData, isLoading: isTaskLoading } = useGetTaskByIdQuery(id as string, { pollingInterval: 30000 });
+  const { data: timeLogsData, isLoading: isLogsLoading } = useGetTimeLogsByTaskQuery(id as string, { pollingInterval: 30000 });
   const { data: activeTimerData } = useGetActiveTimerQuery();
   
   const [startTimer] = useStartTimerMutation();
@@ -47,22 +48,32 @@ export const TaskDetail = () => {
   const activeTimer = activeTimerData?.data;
 
   const isTimerActiveForThisTask = (activeTimer?.task as any)?._id === task?._id || activeTimer?.task === task?._id;
+  const openTaskLog = timeLogs.find((log) => !log.endTime);
+  const activeStartTime =
+    (isTimerActiveForThisTask && activeTimer?.startTime) ||
+    task?.runningTimer?.startTime ||
+    openTaskLog?.startTime;
+  const activeRunnerName =
+    (task?.runningTimer?.user as any)?.name ||
+    (typeof openTaskLog?.user === 'object' ? (openTaskLog.user as any)?.name : undefined);
+  const isTaskRunning = Boolean(activeStartTime) && task?.status !== 'completed';
 
-  // Live timer tick every second to update elapsed hours and progress bar in real-time
+  // Live timer tick every second whenever any timer is running on this task
   useEffect(() => {
-    if (!isTimerActiveForThisTask) return;
+    if (!isTaskRunning) return;
     const interval = setInterval(() => {
       setTicker((t) => t + 1);
     }, 1000);
     return () => clearInterval(interval);
-  }, [isTimerActiveForThisTask]);
+  }, [isTaskRunning]);
 
   if (isTaskLoading || isLogsLoading) return <Center h={400}><Loader color="blue" /></Center>;
   if (!task) return <Center h={400}><Text>Task not found</Text></Center>;
 
-  const activeElapsedHours = isTimerActiveForThisTask && activeTimer?.startTime 
-    ? Math.max(0, (Date.now() - new Date(activeTimer.startTime).getTime()) / 3600000) 
+  const activeElapsedSeconds = isTaskRunning && activeStartTime
+    ? Math.max(0, Math.floor((Date.now() - new Date(activeStartTime).getTime()) / 1000))
     : 0;
+  const activeElapsedHours = activeElapsedSeconds / 3600;
 
   const totalSpentHours = (task.spentHours || 0) + activeElapsedHours;
   const progressPercent = Math.min((totalSpentHours / (task.estimatedHours || 1)) * 100, 100);
@@ -204,6 +215,14 @@ export const TaskDetail = () => {
               <Badge color={taskStatusDisplay(task.status).color} variant="outline">
                 {taskStatusDisplay(task.status).label}
               </Badge>
+              {isTaskRunning && activeStartTime && (
+                <Group gap={6} wrap="nowrap">
+                  <LiveTimer startTime={activeStartTime} userName={activeRunnerName} size="sm" />
+                  {!isTimerActiveForThisTask && activeRunnerName && (
+                    <Text size="xs" c="dimmed" fw={600}>({activeRunnerName})</Text>
+                  )}
+                </Group>
+              )}
             </Group>
             <Title order={2} style={{ color: '#111827', fontSize: '28px', fontWeight: 800 }}>{task.title}</Title>
             <Text color="dimmed" mt="xs" style={{ whiteSpace: 'pre-wrap' }}>{task.description || 'No description provided.'}</Text>
@@ -268,8 +287,8 @@ export const TaskDetail = () => {
             <div style={{ flex: 1, minWidth: '240px', maxWidth: '550px' }}>
               <Group justify="space-between" mb={8}>
                 <Text fw={600} size="sm">Task Progress</Text>
-                <Text fw={700} size="sm" color={totalSpentHours > task.estimatedHours ? 'red' : 'blue'}>
-                  {isTimerActiveForThisTask ? formatSecondsClock(totalSpentHours * 3600) : formatHours(totalSpentHours)} / {formatHours(task.estimatedHours)}
+                <Text fw={700} size="sm" color={totalSpentHours > task.estimatedHours ? 'red' : 'blue'} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                  {isTaskRunning ? formatSecondsClock(totalSpentHours * 3600) : formatHours(totalSpentHours)} / {formatHours(task.estimatedHours)}
                 </Text>
               </Group>
               <Progress 
@@ -277,8 +296,8 @@ export const TaskDetail = () => {
                 size="lg" 
                 radius="xl" 
                 color={task.status === 'completed' ? 'green' : (totalSpentHours > task.estimatedHours ? 'red' : 'blue')} 
-                striped={isTimerActiveForThisTask}
-                animated={isTimerActiveForThisTask}
+                striped={isTaskRunning}
+                animated={isTaskRunning}
               />
             </div>
           </Group>
@@ -320,42 +339,77 @@ export const TaskDetail = () => {
       </Group>
 
       <Card shadow="sm" p="xl" radius="md" withBorder>
-        {timeLogs.length === 0 && !isTimerActiveForThisTask ? (
+        {timeLogs.length === 0 && !isTaskRunning ? (
           <Text color="dimmed" ta="center">No time logged for this task yet.</Text>
         ) : (
           <Timeline active={timeLogs.length} bulletSize={24} lineWidth={2}>
-            {isTimerActiveForThisTask && (
-              <Timeline.Item bullet={<Clock size={12} />} title="Timer Active">
-                <Text color="dimmed" size="sm" mt={4}>Currently tracking time...</Text>
-              </Timeline.Item>
-            )}
-
-            {timeLogs.map((log) => (
+            {isTaskRunning && !openTaskLog && activeStartTime && (
               <Timeline.Item
-                key={log._id}
-                bullet={<CheckCircle size={12} />}
+                bullet={<Clock size={12} />}
+                color="blue"
                 title={
                   <Group justify="space-between" wrap="nowrap">
-                    <Text fw={600} size="sm">
-                      {log.durationSeconds ? `${formatHours(log.durationSeconds / 3600)} logged` : 'Session recorded'}
-                    </Text>
                     <Group gap="xs" wrap="nowrap">
-                      <Text size="xs" color="dimmed">{new Date(log.startTime).toLocaleString()}</Text>
+                      <Badge color="blue" variant="filled" size="xs">Running</Badge>
+                      <Text fw={700} size="sm" c="blue.7" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {formatSecondsClock(activeElapsedSeconds)}
+                      </Text>
                     </Group>
+                    <Text size="xs" color="dimmed">Started {new Date(activeStartTime).toLocaleString()}</Text>
                   </Group>
                 }
               >
-                <Group gap="xs" mt={8}>
-                  <UserAvatar name={(log.user as any)?.name} avatarUrl={(log.user as any)?.avatarUrl} size="sm" />
-                  <Text size="sm" color="dimmed">by {(log.user as any)?.name}</Text>
-                </Group>
-                {log.description && (
-                  <Text size="sm" mt="sm" p="xs" style={{ backgroundColor: '#F3F4F6', borderRadius: '8px' }}>
-                    {log.description}
-                  </Text>
-                )}
+                <Text color="dimmed" size="sm" mt={4}>
+                  {activeRunnerName ? `Tracking time (${activeRunnerName})...` : 'Currently tracking time...'}
+                </Text>
               </Timeline.Item>
-            ))}
+            )}
+
+            {timeLogs.map((log) => {
+              const isOpenLog = !log.endTime;
+              const logRunningSecs = isOpenLog
+                ? Math.max(0, Math.floor((Date.now() - new Date(log.startTime).getTime()) / 1000))
+                : 0;
+
+              return (
+                <Timeline.Item
+                  key={log._id}
+                  bullet={isOpenLog ? <Clock size={12} /> : <CheckCircle size={12} />}
+                  color={isOpenLog ? 'blue' : undefined}
+                  title={
+                    <Group justify="space-between" wrap="nowrap">
+                      {isOpenLog ? (
+                        <Group gap="xs" wrap="nowrap">
+                          <Badge color="blue" variant="filled" size="xs">Running</Badge>
+                          <Text fw={700} size="sm" c="blue.7" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {formatSecondsClock(logRunningSecs)}
+                          </Text>
+                        </Group>
+                      ) : (
+                        <Text fw={600} size="sm">
+                          {formatHours((log.durationSeconds || 0) / 3600)} logged
+                        </Text>
+                      )}
+                      <Group gap="xs" wrap="nowrap">
+                        <Text size="xs" color="dimmed">
+                          {isOpenLog ? `Started ${new Date(log.startTime).toLocaleString()}` : new Date(log.startTime).toLocaleString()}
+                        </Text>
+                      </Group>
+                    </Group>
+                  }
+                >
+                  <Group gap="xs" mt={8}>
+                    <UserAvatar name={(log.user as any)?.name} avatarUrl={(log.user as any)?.avatarUrl} size="sm" />
+                    <Text size="sm" color="dimmed">by {(log.user as any)?.name}</Text>
+                  </Group>
+                  {log.description && (
+                    <Text size="sm" mt="sm" p="xs" style={{ backgroundColor: '#F3F4F6', borderRadius: '8px' }}>
+                      {log.description}
+                    </Text>
+                  )}
+                </Timeline.Item>
+              );
+            })}
           </Timeline>
         )}
       </Card>

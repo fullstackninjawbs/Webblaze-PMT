@@ -22,6 +22,7 @@ import { useUploadFileMutation } from '../uploads/upload.slice';
 import { formatDateDisplay, parseLocalDateString, formatLocalDateString } from '../../utils/dateUtils';
 import { formatHours } from '../../utils/formatHours';
 import { getPreviousMilestoneAnchor, validateStartAgainstAnchor, describeAnchor } from '../../utils/milestoneSequence';
+import { taskStatusDisplay, compareTasksByActiveAndDate } from '../tasks/taskStatus';
 
 const milestoneSchema = z.object({
   title: z.string().min(1, 'Title is required'),
@@ -1663,6 +1664,9 @@ const ProjectTasks = ({
   const navigate = useNavigate();
 
   const activeTimer = activeTimerData?.data;
+  const activeTimerTaskId = activeTimer
+    ? (typeof activeTimer.task === 'string' ? activeTimer.task : (activeTimer.task as any)?._id)
+    : null;
   const allTasks = tasksData?.data || [];
 
   useEffect(() => {
@@ -1710,8 +1714,8 @@ const ProjectTasks = ({
       });
     }
 
-    return result;
-  }, [projectTasks, searchQuery, deptFilter, statusFilter, milestoneFilter]);
+    return [...result].sort((a, b) => compareTasksByActiveAndDate(a, b, activeTimerTaskId));
+  }, [projectTasks, searchQuery, deptFilter, statusFilter, milestoneFilter, activeTimerTaskId]);
 
   const paginatedTasks = useMemo(() => {
     return filteredTasks.slice((page - 1) * limit, page * limit);
@@ -1792,6 +1796,7 @@ const ProjectTasks = ({
             { value: 'assigned', label: 'Assigned' },
             { value: 'in_progress', label: 'In Progress' },
             { value: 'in_review', label: 'In Review' },
+            { value: 'rejected', label: 'Rejected' },
             { value: 'completed', label: 'Completed' },
             { value: 'on_hold', label: 'On Hold' },
           ]}
@@ -1823,6 +1828,7 @@ const ProjectTasks = ({
               <Table.Th>Milestone</Table.Th>
               <Table.Th>Department</Table.Th>
               <Table.Th>Assigned To</Table.Th>
+              <Table.Th>Status</Table.Th>
               <Table.Th>Est. Time</Table.Th>
               <Table.Th>Logged Hours</Table.Th>
               <Table.Th>Progress</Table.Th>
@@ -1864,6 +1870,16 @@ const ProjectTasks = ({
                     )}
                   </Table.Td>
                   <Table.Td>
+                    <Group gap={6} wrap="nowrap">
+                      <Badge variant="light" size="sm" color={taskStatusDisplay(task.status).color}>
+                        {taskStatusDisplay(task.status).label}
+                      </Badge>
+                      {isTimerActive && (
+                        <Badge variant="filled" size="xs" color="blue">Running</Badge>
+                      )}
+                    </Group>
+                  </Table.Td>
+                  <Table.Td>
                     <Text size="sm" fw={600}>{formatHours(task.estimatedHours)}</Text>
                   </Table.Td>
                   <Table.Td>
@@ -1880,16 +1896,16 @@ const ProjectTasks = ({
                     <Group gap={6} justify="flex-end" wrap="nowrap">
                       {isTimerActive ? (
                         <Button size="xs" color="red" variant="light" leftSection={<Square size={14} />} onClick={handleStopTimer}>Stop</Button>
-                      ) : (
+                      ) : task.status !== 'in_review' && task.status !== 'completed' ? (
                         <Button
                           size="xs"
                           variant="light"
                           leftSection={<Play size={14} />}
                           onClick={() => handleStartTimer(task._id)}
-                          disabled={!!activeTimer || task.status === 'completed' || isMaxed || user?._id !== assignee?._id}
+                          disabled={!!activeTimer || isMaxed || user?._id !== assignee?._id}
                           title={isMaxed ? 'Estimated hours reached' : user?._id !== assignee?._id ? 'Only assigned person can start timer' : ''}
                         >Start</Button>
-                      )}
+                      ) : null}
 
                       {onLogTimeTask && task.status === 'in_review' && (
                         <Tooltip label="Log Time Manually" withArrow>
@@ -1921,7 +1937,7 @@ const ProjectTasks = ({
             })}
             {filteredTasks.length === 0 && !isLoading && (
               <Table.Tr>
-                <Table.Td colSpan={8} ta="center" py="xl">
+                <Table.Td colSpan={9} ta="center" py="xl">
                   <Text color="dimmed">No tasks found matching filters.</Text>
                 </Table.Td>
               </Table.Tr>

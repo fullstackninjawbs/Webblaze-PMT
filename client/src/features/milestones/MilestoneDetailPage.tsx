@@ -16,6 +16,7 @@ import { useSelector } from 'react-redux';
 import { RootState } from '../../app/store';
 import { Role } from '../../types';
 import { formatHours } from '../../utils/formatHours';
+import { taskStatusDisplay, compareTasksByActiveAndDate } from '../tasks/taskStatus';
 
 const getStatusColor = (status: string) => {
   switch (status) {
@@ -23,15 +24,6 @@ const getStatusColor = (status: string) => {
     case 'in_progress': return 'blue';
     case 'on_hold': return 'orange';
 
-    default: return 'gray';
-  }
-};
-
-const getTaskStatusColor = (status: string) => {
-  switch (status) {
-    case 'completed': return 'green';
-    case 'in_review': return 'violet';
-    case 'in_progress': return 'blue';
     default: return 'gray';
   }
 };
@@ -50,7 +42,7 @@ export const MilestoneDetailPage: React.FC = () => {
   const [updateMilestone] = useUpdateMilestoneMutation();
 
   const milestone = milestoneData?.data;
-  const tasks = tasksData?.data || [];
+  const tasks = [...(tasksData?.data || [])].sort((a, b) => compareTasksByActiveAndDate(a, b));
 
   const pId = paramProjectId || (typeof milestone?.project === 'object' ? (milestone?.project as any)?._id : milestone?.project);
   const project = projectsData?.data?.find(p => p._id === pId);
@@ -317,8 +309,8 @@ export const MilestoneDetailPage: React.FC = () => {
                       </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Badge color={getTaskStatusColor(task.status)} variant="light" size="sm">
-                        {task.status?.replace('_', ' ')}
+                      <Badge color={taskStatusDisplay(task.status).color} variant="light" size="sm">
+                        {taskStatusDisplay(task.status).label}
                       </Badge>
                     </Table.Td>
                     <Table.Td ta="right">

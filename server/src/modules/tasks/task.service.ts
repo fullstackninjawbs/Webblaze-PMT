@@ -233,8 +233,7 @@ export const getAllTasks = async (user?: RequestUser, params: PaginationParams =
     { path: 'milestone', populate: { path: 'project', select: 'name client type' } },
   ];
 
-  const activeOnly = params.activeOnly === true || params.activeOnly === 'true';
-  const activeFirst = activeOnly || params.activeFirst === true || params.activeFirst === 'true';
+  const activeFirst = params.activeFirst === true || params.activeFirst === 'true';
 
   if (!activeFirst) {
     return withRunningTimers(await paginate(Task, query, params, populateOptions));
@@ -255,22 +254,14 @@ export const getAllTasks = async (user?: RequestUser, params: PaginationParams =
     }
   });
 
-  const finalQuery: any = activeOnly
-    ? {
-        $and: [
-          query,
-          { $or: [{ status: 'in_progress' }, { _id: { $in: runningLogs.map((l) => l.task) } }] },
-        ],
-      }
-    : query;
-
-  const candidates = await Task.find(finalQuery)
-    .select('_id status')
+  const candidates = await Task.find(query)
+    .select('_id status startDate createdAt')
     .sort(params.sort || '-createdAt')
     .lean();
 
   const runningBucket: any[] = [];
   const inProgressBucket: any[] = [];
+  const inReviewBucket: any[] = [];
   const restBucket: any[] = [];
 
   for (const t of candidates) {
@@ -279,14 +270,27 @@ export const getAllTasks = async (user?: RequestUser, params: PaginationParams =
       runningBucket.push(t);
     } else if (t.status === 'in_progress') {
       inProgressBucket.push(t);
+    } else if (t.status === 'in_review') {
+      inReviewBucket.push(t);
     } else {
       restBucket.push(t);
     }
   }
 
-  runningBucket.sort((a, b) => (runningOrder.get(String(a._id)) ?? 0) - (runningOrder.get(String(b._id)) ?? 0));
+  const sortByStartDateAsc = (a: any, b: any) => {
+    const aMs = a.startDate ? new Date(a.startDate).getTime() : Number.MAX_SAFE_INTEGER;
+    const bMs = b.startDate ? new Date(b.startDate).getTime() : Number.MAX_SAFE_INTEGER;
+    if (aMs !== bMs) return aMs - bMs;
+    const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return bCreated - aCreated;
+  };
 
-  const ordered = [...runningBucket, ...inProgressBucket, ...restBucket];
+  runningBucket.sort((a, b) => (runningOrder.get(String(a._id)) ?? 0) - (runningOrder.get(String(b._id)) ?? 0));
+  inProgressBucket.sort(sortByStartDateAsc);
+  inReviewBucket.sort(sortByStartDateAsc);
+
+  const ordered = [...runningBucket, ...inProgressBucket, ...inReviewBucket, ...restBucket];
   const page = Math.max(1, Number(params.page) || 1);
   const limit = Math.min(1000, Math.max(1, Number(params.limit) || 20));
   const total = ordered.length;
@@ -322,6 +326,17 @@ export const getTaskById = async (id: string, user?: RequestUser): Promise<ITask
   }
 
   return task;
+};
+
+export const getTaskDetails = async (id: string, user?: RequestUser): Promise<any> => {
+  const task = await getTaskById(id, user);
+  const running = await TimeLog.findOne({ task: id, endTime: { $exists: false } })
+    .select('user startTime')
+    .populate('user', 'name avatarUrl');
+  return {
+    ...task.toObject(),
+    runningTimer: running ? { startTime: running.startTime, user: running.user } : null,
+  };
 };
 
 /**
